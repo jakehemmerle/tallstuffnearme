@@ -3,7 +3,7 @@
 // Static files are compressed once per file version with the slowest, densest
 // settings and kept in memory; the export is immutable for the process's life
 // in production. JSON responses are compressed per request with fast settings.
-import { stat } from 'fs/promises';
+import { readdir, stat } from 'fs/promises';
 import path from 'path';
 import { promisify } from 'util';
 import { brotliCompress, brotliCompressSync, constants, gzip, gzipSync, zstdCompressSync } from 'zlib';
@@ -61,6 +61,23 @@ function compressStatic(file: string, version: string, encoding: Encoding): Prom
   return pending;
 }
 
+const fileVersion = (info: { size: number; mtimeMs: number }) =>
+  `${info.size.toString(16)}-${Math.floor(info.mtimeMs).toString(16)}`;
+
+// Brotli-compresses every compressible file under `root` in the background so
+// the first visitors after a start do not wait for maximum-quality brotli
+// (about a second for the map library).
+export async function warmCompressedStatic(root: string): Promise<void> {
+  const entries = await readdir(root, { recursive: true }).catch(() => []);
+  for (const entry of entries) {
+    const file = path.join(root, entry);
+    if (!Object.hasOwn(COMPRESSIBLE, path.extname(file).toLowerCase())) continue;
+    const info = await stat(file).catch(() => undefined);
+    if (!info?.isFile() || info.size < MIN_BYTES) continue;
+    await compressStatic(file, fileVersion(info), 'br').catch(() => undefined);
+  }
+}
+
 // Next.js names everything under /_next/static by content hash or build ID,
 // so browsers may keep it without revalidating; everything else revalidates.
 export function cacheControl(file: string): string {
@@ -82,7 +99,7 @@ export async function sendCompressedFile(req: Request, res: Response, file: stri
   const info = await stat(file).catch(() => undefined);
   if (!info?.isFile() || info.size < MIN_BYTES) return false;
 
-  const version = `${info.size.toString(16)}-${Math.floor(info.mtimeMs).toString(16)}`;
+  const version = fileVersion(info);
   const body = await compressStatic(file, version, encoding);
   if (body.length >= info.size) return false;
 

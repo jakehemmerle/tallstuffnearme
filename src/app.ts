@@ -14,7 +14,7 @@ app.use(json());
 app.use(compressJson());
 
 // Serve static frontend (Next.js export), compressed when the client accepts it
-const staticDir = path.join(import.meta.dir, '..', 'public');
+export const staticDir = path.join(import.meta.dir, '..', 'public');
 app.use(compressedStatic(staticDir));
 app.use(express.static(staticDir, {
   cacheControl: false,
