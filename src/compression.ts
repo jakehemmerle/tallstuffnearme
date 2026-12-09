@@ -1,0 +1,154 @@
+// Response compression without extra dependencies.
+//
+// Static files are compressed once per file version with the slowest, densest
+// settings and kept in memory; the export is immutable for the process's life
+// in production. JSON responses are compressed per request with fast settings.
+import { stat } from 'fs/promises';
+import path from 'path';
+import { promisify } from 'util';
+import { brotliCompress, constants, gzip, zstdCompress } from 'zlib';
+import type { NextFunction, Request, RequestHandler, Response } from 'express';
+
+type Encoding = 'br' | 'zstd' | 'gzip';
+
+const brotli = promisify(brotliCompress);
+const gzipAsync = promisify(gzip);
+const zstd = promisify(zstdCompress);
+
+// Below this size the encoding overhead outweighs the savings.
+const MIN_BYTES = 1024;
+const COMPRESSIBLE: Record<string, true> = {
+  '.html': true, '.js': true, '.css': true, '.json': true, '.txt': true,
+  '.svg': true, '.map': true, '.xml': true, '.webmanifest': true, '.ico': true,
+};
+
+// The client's acceptable encodings among `offered`, in server preference
+// order, honouring q=0 exclusions.
+export function negotiate(header: string | undefined, offered: readonly Encoding[]): Encoding | undefined {
+  if (!header) return undefined;
+  const q = new Map<string, number>();
+  for (const part of header.split(',')) {
+    const [name, ...params] = part.trim().toLowerCase().split(';');
+    if (!name) continue;
+    const qParam = params.map(p => p.trim()).find(p => p.startsWith('q='));
+    q.set(name, qParam ? Number(qParam.slice(2)) || 0 : 1);
+  }
+  const wildcard = q.get('*') ?? 0;
+  return offered.find(e => (q.get(e) ?? wildcard) > 0);
+}
+
+// --- Static files ---
+const STATIC_ENCODINGS: readonly Encoding[] = ['br', 'gzip'];
+const staticCache = new Map<string, Promise<Buffer>>();
+
+function compressStatic(file: string, version: string, encoding: Encoding): Promise<Buffer> {
+  const key = `${file}\0${version}\0${encoding}`;
+  let pending = staticCache.get(key);
+  if (!pending) {
+    pending = Bun.file(file).bytes().then(raw => {
+      const data = Buffer.from(raw);
+      return encoding === 'br'
+        ? brotli(data, {
+            params: {
+              [constants.BROTLI_PARAM_QUALITY]: constants.BROTLI_MAX_QUALITY,
+              [constants.BROTLI_PARAM_SIZE_HINT]: data.length,
+            },
+          })
+        : gzipAsync(data, { level: 9 });
+    });
+    pending.catch(() => staticCache.delete(key));
+    staticCache.set(key, pending);
+  }
+  return pending;
+}
+
+// Sends `file` compressed when the client accepts it and it is worth it.
+// Resolves false, sending nothing, when the caller should serve it as is.
+export async function sendCompressedFile(req: Request, res: Response, file: string): Promise<boolean> {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+  const ext = path.extname(file).toLowerCase();
+  if (!Object.hasOwn(COMPRESSIBLE, ext)) return false;
+  const encoding = negotiate(req.headers['accept-encoding'], STATIC_ENCODINGS);
+  if (!encoding) return false;
+  const info = await stat(file).catch(() => undefined);
+  if (!info?.isFile() || info.size < MIN_BYTES) return false;
+
+  const version = `${info.size.toString(16)}-${Math.floor(info.mtimeMs).toString(16)}`;
+  const body = await compressStatic(file, version, encoding);
+  if (body.length >= info.size) return false;
+
+  res.vary('Accept-Encoding');
+  res.type(ext);
+  res.setHeader('Cache-Control', 'public, max-age=0');
+  res.setHeader('Last-Modified', info.mtime.toUTCString());
+  res.setHeader('ETag', `W/"${version}-${encoding}"`);
+  if (req.fresh) {
+    res.status(304).end();
+    return true;
+  }
+  res.setHeader('Content-Encoding', encoding);
+  res.setHeader('Content-Length', body.length);
+  if (req.method === 'HEAD') res.end();
+  else res.end(body);
+  return true;
+}
+
+// Serves compressed variants of files under `root`, leaving everything else
+// to the next handler (express.static for identity responses).
+export function compressedStatic(root: string): RequestHandler {
+  const base = path.resolve(root);
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+    let relative: string;
+    try {
+      relative = decodeURIComponent(req.path);
+    } catch {
+      return next();
+    }
+    if (relative.endsWith('/')) relative += 'index.html';
+    const file = path.join(base, relative);
+    if (!file.startsWith(base + path.sep)) return next();
+    sendCompressedFile(req, res, file).then(sent => sent || next(), next);
+  };
+}
+
+// --- Dynamic JSON ---
+const DYNAMIC_ENCODINGS: readonly Encoding[] = ['zstd', 'br', 'gzip'];
+
+function compressDynamic(data: Buffer, encoding: Encoding): Promise<Buffer> {
+  switch (encoding) {
+    case 'zstd': return zstd(data, { params: { [constants.ZSTD_c_compressionLevel]: 3 } });
+    case 'br': return brotli(data, {
+      params: {
+        [constants.BROTLI_PARAM_QUALITY]: 4,
+        [constants.BROTLI_PARAM_SIZE_HINT]: data.length,
+      },
+    });
+    case 'gzip': return gzipAsync(data, { level: 6 });
+  }
+}
+
+// Compresses JSON bodies sent through res.json/res.send.
+export function compressJson(): RequestHandler {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const send = res.send.bind(res);
+    res.send = (body?: unknown) => {
+      const type = String(res.getHeader('Content-Type') ?? '');
+      if (typeof body !== 'string' || !type.includes('json') || res.getHeader('Content-Encoding')) {
+        return send(body);
+      }
+      res.vary('Accept-Encoding');
+      const encoding = negotiate(req.headers['accept-encoding'], DYNAMIC_ENCODINGS);
+      if (!encoding || Buffer.byteLength(body) < MIN_BYTES) return send(body);
+      compressDynamic(Buffer.from(body), encoding).then(
+        compressed => {
+          res.setHeader('Content-Encoding', encoding);
+          send(compressed);
+        },
+        () => send(body),
+      );
+      return res;
+    };
+    next();
+  };
+}

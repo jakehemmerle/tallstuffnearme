@@ -6,13 +6,16 @@ import { defaultQuery, parseRequestBody, searchObjects } from './controller';
 import { ObjectQueryRequest } from './types';
 import { recordClientAnalyticsEvent, recordObjectSearch } from './analytics';
 import prisma from './prisma';
+import { compressJson, compressedStatic, sendCompressedFile } from './compression';
 
 const app = express();
 app.use(cors());
 app.use(json());
+app.use(compressJson());
 
-// Serve static frontend (Next.js export)
+// Serve static frontend (Next.js export), compressed when the client accepts it
 const staticDir = path.join(import.meta.dir, '..', 'public');
+app.use(compressedStatic(staticDir));
 app.use(express.static(staticDir));
 
 app.post("/analytics", (req: Request, res: Response) => {
@@ -63,8 +66,9 @@ app.get('/readyz', async (_, res: Response) => {
 app.get('/example', async (_, res: Response) => defaultQuery().then(result => res.json(result)));
 
 // SPA fallback — serve index.html for unmatched routes
-app.get('*', (_, res: Response) => {
-  res.sendFile(path.join(staticDir, 'index.html'));
+app.get('*', (req: Request, res: Response, next) => {
+  const index = path.join(staticDir, 'index.html');
+  sendCompressedFile(req, res, index).then(sent => sent || res.sendFile(index), next);
 });
 
 export default app;
