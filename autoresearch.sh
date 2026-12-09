@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Autoresearch entrypoint (segment 2: time). Primary metric is the phone
-# first-visit time from web/scripts/benchmark-journeys.ts over emulated 4G:
-# navigation until the initial search's objects are rendered and the basemap
-# is idle. `tsnm benchmark` runs first as the correctness guard: it fails when
+# Autoresearch entrypoint (locate segment). Primary metric is the phone
+# "locate (Denver)" step from web/scripts/benchmark-journeys.ts over emulated
+# 4G: tapping Find my location until that search's objects are rendered and
+# the basemap is idle. `tsnm benchmark` runs first as the correctness guard: it fails when
 # any /objects result set or status differs from .bench/baseline-local.json.
 set -euo pipefail
 cd "$(dirname -- "${BASH_SOURCE[0]}")"
@@ -37,15 +37,16 @@ for _ in $(seq 100); do curl -sf "http://127.0.0.1:$port/readyz" >/dev/null && b
 # Let the server finish brotli-compressing the export before timing.
 sleep 2
 
+# The locate journey also loads the page first, so it reports the phone first
+# visit as well.
 (cd web && PLAYWRIGHT_BROWSER_CHANNEL="${PLAYWRIGHT_BROWSER_CHANNEL:-chrome}" bun scripts/benchmark-journeys.ts \
   --base-url="http://127.0.0.1:$port" --runs="${TSNM_JOURNEY_RUNS:-5}" \
-  --journey="first-visit (mobile)" --network=4g --json) > "$journeys"
+  --journey="locate-and-zoom-out" --network=4g --json) > "$journeys"
 
-jq -r '.results[] | select(.journey == "first-visit (mobile)" and .step == "load /")
-  | "METRIC first_visit_ms=\(.medianMs)",
-    "METRIC first_visit_max_ms=\(.maxMs)",
-    "METRIC first_visit_requests=\(.requests)",
-    "METRIC first_visit_basemap_kib=\(.bytes.basemap / 1024)"' "$journeys"
+jq -r '.results[] | select(.journey == "locate-and-zoom-out (mobile)")
+  | if .step == "locate (Denver)" then "METRIC locate_ms=\(.medianMs)", "METRIC locate_max_ms=\(.maxMs)"
+    elif .step == "load /" then "METRIC first_visit_ms=\(.medianMs)"
+    else "METRIC zoom_out_ms=\(.medianMs)" end' "$journeys"
 jq -r '.headline
   | "METRIC first_visit_kib=\(.["first visit KiB (document + assets + initial search)"])",
     "METRIC search_p50_ms=\(.["search mix p50 ms (mean over scenarios)"])",
