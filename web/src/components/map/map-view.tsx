@@ -8,6 +8,9 @@ import Map, {
   type ViewStateChangeEvent,
   type MapLayerMouseEvent,
 } from "react-map-gl/maplibre";
+// Imported here rather than left to react-map-gl's dynamic import, so the
+// library downloads alongside the page's other scripts instead of after them.
+import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { MapMarkers } from "./map-markers";
 import { CARTO_POSITRON, DEFAULT_BOUNDS, DEFAULT_CENTER, DEFAULT_ZOOM } from "@/lib/constants";
@@ -96,6 +99,7 @@ export function MapView({ data, onBoundsChange, onFeatureClick }: MapViewProps) 
   return (
     <Map
       ref={setMapRef}
+      mapLib={maplibregl}
       initialViewState={{
         latitude: DEFAULT_CENTER.latitude,
         longitude: DEFAULT_CENTER.longitude,
