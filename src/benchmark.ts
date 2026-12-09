@@ -266,12 +266,22 @@ async function measureObjects(s: ObjectsScenario): Promise<PathResult> {
   };
   const result = await measure(s.name, `${baseUrl}/objects`, init);
   const last = await request(`${baseUrl}/objects`, init);
-  const body = JSON.parse(last.bytes.toString('utf8')) as { features?: Array<{ properties?: { OASNumber?: unknown } }> };
-  const ids = (body.features ?? []).map(f => String(f.properties?.OASNumber)).sort();
+  const body = JSON.parse(last.bytes.toString('utf8')) as {
+    features?: Array<{ properties?: { OASNumber?: unknown; AGL?: unknown } }>;
+  };
+  const features = (body.features ?? []).map(f => ({ id: String(f.properties?.OASNumber), agl: Number(f.properties?.AGL) }));
+  // The API returns the tallest `limit` objects (ORDER BY AGL DESC LIMIT n)
+  // without a tiebreak, so a full page may hold any of the objects tied at its
+  // lowest height. The fingerprint covers what every correct answer shares:
+  // the objects strictly taller than that height, the height and the count.
+  const full = features.length === (s.limit ?? 500);
+  const floor = full ? Math.min(...features.map(f => f.agl)) : -Infinity;
+  const fixedIds = features.filter(f => f.agl > floor).map(f => f.id).sort();
+  const canonical = `${features.length}|${full ? floor : ''}|${fixedIds.join(',')}`;
   return {
     ...result,
-    features: ids.length,
-    fingerprint: createHash('sha256').update(ids.join(',')).digest('hex').slice(0, 12),
+    features: features.length,
+    fingerprint: createHash('sha256').update(canonical).digest('hex').slice(0, 12),
   };
 }
 
