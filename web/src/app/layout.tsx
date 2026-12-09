@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { preload } from "react-dom";
-import { CARTO_POSITRON } from "@/lib/constants";
+import { CARTO_POSITRON, DEFAULT_CENTER, DEFAULT_ZOOM } from "@/lib/constants";
+import { prefetchBasemap } from "@/lib/basemap-prefetch";
 import "./globals.css";
 
 const inter = localFont({
@@ -27,6 +28,13 @@ export default function RootLayout({
   preload(CARTO_POSITRON, { as: "fetch", crossOrigin: "anonymous" });
   return (
     <html lang="en">
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(${prefetchBasemap})(${JSON.stringify(CARTO_POSITRON)},[${DEFAULT_CENTER.longitude},${DEFAULT_CENTER.latitude}],${DEFAULT_ZOOM})`,
+          }}
+        />
+      </head>
       <body className={inter.className}>{children}</body>
     </html>
   );
