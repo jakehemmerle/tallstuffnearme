@@ -61,6 +61,14 @@ function compressStatic(file: string, version: string, encoding: Encoding): Prom
   return pending;
 }
 
+// Next.js names everything under /_next/static by content hash or build ID,
+// so browsers may keep it without revalidating; everything else revalidates.
+export function cacheControl(file: string): string {
+  return file.includes(`${path.sep}_next${path.sep}static${path.sep}`)
+    ? 'public, max-age=31536000, immutable'
+    : 'public, max-age=0';
+}
+
 // Sends `file` compressed when the client accepts it and it is worth it.
 // Resolves false, sending nothing, when the caller should serve it as is.
 export async function sendCompressedFile(req: Request, res: Response, file: string): Promise<boolean> {
@@ -78,7 +86,7 @@ export async function sendCompressedFile(req: Request, res: Response, file: stri
 
   res.vary('Accept-Encoding');
   res.type(ext);
-  res.setHeader('Cache-Control', 'public, max-age=0');
+  res.setHeader('Cache-Control', cacheControl(file));
   res.setHeader('Last-Modified', info.mtime.toUTCString());
   res.setHeader('ETag', `W/"${version}-${encoding}"`);
   if (req.fresh) {

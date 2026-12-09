@@ -6,7 +6,7 @@ import { defaultQuery, parseRequestBody, searchObjects } from './controller';
 import { ObjectQueryRequest } from './types';
 import { recordClientAnalyticsEvent, recordObjectSearch } from './analytics';
 import prisma from './prisma';
-import { compressJson, compressedStatic, sendCompressedFile } from './compression';
+import { cacheControl, compressJson, compressedStatic, sendCompressedFile } from './compression';
 
 const app = express();
 app.use(cors());
@@ -16,7 +16,10 @@ app.use(compressJson());
 // Serve static frontend (Next.js export), compressed when the client accepts it
 const staticDir = path.join(import.meta.dir, '..', 'public');
 app.use(compressedStatic(staticDir));
-app.use(express.static(staticDir));
+app.use(express.static(staticDir, {
+  cacheControl: false,
+  setHeaders: (res, file) => res.setHeader('Cache-Control', cacheControl(file)),
+}));
 
 app.post("/analytics", (req: Request, res: Response) => {
   const logged = recordClientAnalyticsEvent(req.body, req);
