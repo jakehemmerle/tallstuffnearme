@@ -3,8 +3,8 @@ import localFont from "next/font/local";
 import "./globals.css";
 
 const inter = localFont({
-  src: "./fonts/InterVariable.woff2",
-  weight: "100 900",
+  src: "./fonts/InterVariable-latin.woff2",
+  weight: "400 700",
   style: "normal",
   display: "swap",
 });
