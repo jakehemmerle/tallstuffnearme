@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# Autoresearch entrypoint: runs `tsnm benchmark` against the disposable local
-# target from scripts/benchmark-env.sh and prints its headline as METRIC lines.
-# Fails when any /objects result set or status differs from
-# .bench/baseline-local.json (the saved baseline).
+# Autoresearch entrypoint (segment 2: time). Primary metric is the phone
+# first-visit time from web/scripts/benchmark-journeys.ts over emulated 4G:
+# navigation until the initial search's objects are rendered and the basemap
+# is idle. `tsnm benchmark` runs first as the correctness guard: it fails when
+# any /objects result set or status differs from .bench/baseline-local.json.
 set -euo pipefail
 cd "$(dirname -- "${BASH_SOURCE[0]}")"
 
 if [ -z "${IN_NIX_SHELL:-}" ]; then
   exec nix develop --quiet -c bash "$0" "$@"
 fi
+unset CI
 
 eval "$(scripts/benchmark-env.sh)"
 
@@ -20,22 +22,31 @@ if [ "$(cat "$state/web-stamp" 2>/dev/null)" != "$web_stamp" ]; then
   printf '%s\n' "$web_stamp" > "$state/web-stamp"
 fi
 
-out="$(mktemp)"
-trap 'rm -f "$out"' EXIT
-# --json still exits 1 (reason on stderr) when an answer differs from the baseline.
-tsnm benchmark --iterations="${TSNM_BENCH_ITERATIONS:-50}" --json > "$out"
+http="$(mktemp)"; journeys="$(mktemp)"
+port="${TSNM_BENCH_APP_PORT:-3091}"
+server=""
+cleanup() { [ -n "$server" ] && kill "$server" 2>/dev/null; rm -f "$http" "$journeys"; }
+trap cleanup EXIT
 
-jq -r '
-  .headline as $h
-  | [
-      ["search_p50_ms",        "search mix p50 ms (mean over scenarios)"],
-      ["search_p95_ms",        "search mix p95 ms (mean over scenarios)"],
-      ["search_kib",           "search mix KiB (mean over scenarios)"],
-      ["first_visit_kib",      "first visit KiB (document + assets + initial search)"],
-      ["first_visit_requests", "first visit requests"],
-      ["repeat_visit_kib",     "repeat visit KiB (document + assets + initial search)"],
-      ["repeat_visit_requests","repeat visit requests (incl. revalidations)"],
-      ["doc_p50_ms",           "GET / p50 ms"]
-    ][]
-  | "METRIC \(.[0])=\($h[.[1]])"
-' "$out"
+# Guard and byte/latency metrics; exits 1 when an answer differs from the baseline.
+tsnm benchmark --iterations="${TSNM_BENCH_ITERATIONS:-20}" --json > "$http"
+
+PORT="$port" HOST=127.0.0.1 ANALYTICS_ENABLED=false bun src/index.ts >&2 &
+server=$!
+for _ in $(seq 100); do curl -sf "http://127.0.0.1:$port/readyz" >/dev/null && break; sleep 0.1; done
+# Let the server finish brotli-compressing the export before timing.
+sleep 2
+
+(cd web && PLAYWRIGHT_BROWSER_CHANNEL="${PLAYWRIGHT_BROWSER_CHANNEL:-chrome}" bun scripts/benchmark-journeys.ts \
+  --base-url="http://127.0.0.1:$port" --runs="${TSNM_JOURNEY_RUNS:-5}" \
+  --journey="first-visit (mobile)" --network=4g --json) > "$journeys"
+
+jq -r '.results[] | select(.journey == "first-visit (mobile)" and .step == "load /")
+  | "METRIC first_visit_ms=\(.medianMs)",
+    "METRIC first_visit_max_ms=\(.maxMs)",
+    "METRIC first_visit_requests=\(.requests)",
+    "METRIC first_visit_basemap_kib=\(.bytes.basemap / 1024)"' "$journeys"
+jq -r '.headline
+  | "METRIC first_visit_kib=\(.["first visit KiB (document + assets + initial search)"])",
+    "METRIC search_p50_ms=\(.["search mix p50 ms (mean over scenarios)"])",
+    "METRIC search_p95_ms=\(.["search mix p95 ms (mean over scenarios)"])"' "$http"

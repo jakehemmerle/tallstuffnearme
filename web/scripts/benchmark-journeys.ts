@@ -8,6 +8,12 @@
 //
 // Usage (from web/):
 //   bun scripts/benchmark-journeys.ts [--base-url=URL] [--runs=N] [--json]
+//     [--journey=NAME] [--network=4g]
+//
+// --journey runs only the journeys whose "name (device)" label contains NAME.
+// --network=4g emulates a phone on 4G for every request, the basemap's too:
+// 150 ms round trip, 9 Mbit/s down, 1.5 Mbit/s up. Without it requests to the
+// local app take microseconds, hiding transfer time.
 //
 // Timing is wall-clock from navigation or user action. Transfer is the encoded
 // on-wire size (headers + body) Chromium reports for each finished request,
@@ -25,6 +31,13 @@ const args = new Map(
 const BASE_URL = (args.get("base-url") ?? "http://127.0.0.1:3001").replace(/\/$/, "");
 const RUNS = Number.parseInt(args.get("runs") ?? "3", 10);
 const JSON_OUTPUT = args.has("json");
+const JOURNEY_FILTER = args.get("journey");
+// Chromium's emulated conditions; latency is added to each request.
+const NETWORKS = {
+  "4g": { latency: 150, downloadThroughput: (9_000_000 / 8), uploadThroughput: (1_500_000 / 8) },
+} as const;
+const NETWORK = args.has("network") ? NETWORKS[args.get("network") as keyof typeof NETWORKS] : undefined;
+if (args.has("network") && !NETWORK) throw new Error(`unknown --network; one of ${Object.keys(NETWORKS).join(", ")}`);
 const BENCH_UA_SUFFIX = " tsnm-benchmark-bot";
 
 // The most-searched metro in the last 30 days.
@@ -197,6 +210,11 @@ async function runJourney(browser: Browser, journey: Journey) {
   });
   await context.route("**/analytics", (route) => route.fulfill({ status: 202, body: "{}" }));
   const page = await context.newPage();
+  if (NETWORK) {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Network.enable");
+    await cdp.send("Network.emulateNetworkConditions", { offline: false, ...NETWORK });
+  }
   const meter = new Meter(page);
   try {
     return await journey.run(page, meter);
@@ -222,6 +240,7 @@ async function main() {
   try {
     for (const journey of journeys) {
       const label = `${journey.name} (${journey.device})`;
+      if (JOURNEY_FILTER && !label.includes(JOURNEY_FILTER)) continue;
       const runs: Array<Record<string, StepResult>> = [];
       for (let i = 0; i < RUNS; i++) runs.push(await runJourney(browser, journey));
       for (const step of Object.keys(runs[0])) rows.push({ journey: label, step, runs: runs.map((run) => run[step]) });
