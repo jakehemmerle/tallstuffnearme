@@ -73,9 +73,12 @@ function DialogContent({
       onClick={(e) => {
         if (e.target === e.currentTarget) onOpenChange(false)
       }}
-      className="m-auto w-full max-w-[calc(100%-2rem)] rounded-lg border bg-background p-0 text-foreground shadow-lg outline-none backdrop:bg-black/50 sm:max-w-lg"
+      className={cn(
+        "m-auto w-full max-w-[calc(100%-2rem)] rounded-lg border bg-background p-0 text-foreground shadow-lg outline-none backdrop:bg-black/50 sm:max-w-lg",
+        className
+      )}
     >
-      <div className={cn("relative grid gap-4 p-6", className)}>
+      <div className="relative grid gap-4 p-6">
         {children}
         {showCloseButton && (
           <button
