@@ -33,7 +33,7 @@ Usage: tsnm COMMAND [ARGS]
   seed [DATA_DIR]      Import missing FAA records into a local dev/test database
   seed-fixtures        Insert deterministic records into a local test database
   export [FILE]        Export the default query as GeoJSON, default geojson.json
-  benchmark [ARGS]     Run the existing database/API benchmark
+  benchmark [ARGS]     Benchmark top paths; --save baseline, --base-url=URL
   db-status            Read database version, identity and FAA row count
   migrate              Apply committed Prisma migrations
   studio               Open Prisma Studio on loopback for development

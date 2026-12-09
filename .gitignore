@@ -36,3 +36,7 @@ web/playwright-report/
 web/test-results/
 .env.*
 !.env*.example
+
+# Benchmark baseline and the local static-export link (scripts/benchmark-env.sh)
+.bench/
+/public

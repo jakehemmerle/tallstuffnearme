@@ -56,6 +56,54 @@ PLAYWRIGHT_REAL_API=1 PLAYWRIGHT_BASE_URL=http://127.0.0.1:3001 \
 existing FAA record. `HOST=127.0.0.1` restricts the API listener to loopback;
 NixOS staging and production use this behind their Cloudflare Tunnels.
 
+## Benchmarks
+
+Both benchmarks replay the production usage measured from 30 days of request
+logs and analytics (December 2026). The most requested real paths are
+`GET /_next/static/*`, `GET /`, `POST /objects`, `POST /analytics` and
+`GET /robots.txt`; most other requests are vulnerability scanners. 64% of
+visitors use a phone. Searches always send `minHeight: 100` and `limit: 500`
+with a center, spanning 0.05°, 0.13°, 0.6°, 3.9° and 16° of longitude at the
+10th, 25th, 50th, 75th and 90th percentiles; 39% return the full 500 objects.
+
+`tsnm benchmark [--iterations=N] [--base-url=URL] [--save] [--json]` measures
+each of those paths, the scanner fallbacks, and `POST /objects` for the
+initial map views and the production span percentiles. It reports latency,
+bytes on the wire with a browser's `Accept-Encoding`, decoded bytes, and what a
+repeat visit transfers under the response's caching headers. Static assets
+are those a first visit loads, found from the document and the chunks it
+references. Without `--base-url` it serves the app in-process on
+`DATABASE_URL` and `./public`, and separates database time; with it, it
+measures a running deployment including network and proxy time.
+
+To hill-climb, prepare a disposable local target, record a baseline, then
+rerun after each change:
+
+```sh
+nix develop
+eval "$(scripts/benchmark-env.sh)"   # throwaway PostgreSQL with the bundled FAA data
+tsnm benchmark --save                 # writes .bench/baseline-local.json
+tsnm benchmark                        # deltas; exits 1 if any answer changed
+scripts/benchmark-env.sh stop
+```
+
+The script links `web/out` to `./public`; rebuild with `tsnm build` after
+frontend changes. Headline metrics are all lower-is-better. Each search result
+set is fingerprinted by its object IDs and each path's status is recorded, so a
+run whose answers differ from the baseline fails; resave the baseline only for
+an intended behavior change. Timing changes under 10% or 0.5 ms are reported as noise (≈).
+
+`bun scripts/benchmark-journeys.ts [--base-url=URL] [--runs=N] [--json]`, run
+from `web/`, drives Chromium through the common journeys: a first and a repeat
+visit on a phone, a first visit on a desktop, and locate-then-zoom-out from
+Denver. Each step is timed until its last `/objects` result is rendered and the
+basemap is idle, and reports on-wire bytes for the document, app assets,
+`/objects`, the Carto basemap and other origins. Set
+`PLAYWRIGHT_BROWSER_CHANNEL=chrome` to use an installed Chrome.
+
+Both send a `tsnm-benchmark-bot` User-Agent so production analytics count them
+as likely bots; the journey benchmark also blocks `POST /analytics`.
+
 ## Existing database migration
 
 The initial Prisma migration describes the existing production schema. For an
