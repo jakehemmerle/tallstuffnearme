@@ -29,7 +29,7 @@ test.describe("Filters", () => {
 
     const towerLabel = page.locator("label", { hasText: "Tower" }).first();
     await expect(towerLabel).toBeVisible();
-    await towerLabel.locator("button").click();
+    await towerLabel.getByRole("checkbox").click();
 
     await expect(page.locator("[data-testid='object-count']")).toHaveText(
       "0 objects",
