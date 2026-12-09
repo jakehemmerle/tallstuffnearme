@@ -34,9 +34,13 @@ export default function Home() {
   } | null>(null);
 
   const handleBoundsChange = useCallback(
-    (bounds: Bounds, center: { latitude: number; longitude: number }) => {
+    (
+      bounds: Bounds,
+      center: { latitude: number; longitude: number },
+      immediate?: boolean
+    ) => {
       boundsRef.current = { bounds, center };
-      fetchData(bounds, center);
+      fetchData(bounds, center, immediate);
     },
     [fetchData]
   );

@@ -17,11 +17,17 @@ export function useObjects({ minHeight, excludeObjectTypes }: UseObjectsOptions)
   const abortRef = useRef<AbortController | null>(null);
 
   const fetch = useCallback(
-    (bounds: Bounds, center?: { latitude: number; longitude: number }) => {
+    (
+      bounds: Bounds,
+      center?: { latitude: number; longitude: number },
+      // Map moves are debounced; the initial search is not.
+      immediate = false
+    ) => {
       if (abortRef.current) abortRef.current.abort();
-      if (debounceRef.current) clearTimeout(debounceRef.current);
+      clearTimeout(debounceRef.current ?? undefined);
+      debounceRef.current = null;
 
-      debounceRef.current = setTimeout(async () => {
+      const run = async () => {
         const controller = new AbortController();
         abortRef.current = controller;
 
@@ -47,7 +53,9 @@ export function useObjects({ minHeight, excludeObjectTypes }: UseObjectsOptions)
             setStatus("error");
           }
         }
-      }, 300);
+      };
+      if (immediate) void run();
+      else debounceRef.current = setTimeout(run, 300);
     },
     [minHeight, excludeObjectTypes]
   );

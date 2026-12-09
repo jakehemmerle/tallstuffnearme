@@ -36,8 +36,11 @@ test.describe("Map", () => {
       { timeout: 10000 }
     );
 
-    await page.locator("canvas").click();
-    await expect(page.getByRole("dialog")).toBeVisible();
+    // The count can render before the basemap style, and so the marker layer, has loaded.
+    await expect(async () => {
+      await page.locator("canvas").click();
+      await expect(page.getByRole("dialog")).toBeVisible({ timeout: 500 });
+    }).toPass({ timeout: 10000 });
   });
 
   test("pan triggers re-fetch", async ({ page }) => {

@@ -16,16 +16,21 @@ import type { Feature, Point } from "geojson";
 
 interface MapViewProps {
   data: ObjectGeoJson | null;
-  onBoundsChange: (bounds: Bounds, center: { latitude: number; longitude: number }) => void;
+  // `immediate` skips the debounce that coalesces map moves.
+  onBoundsChange: (
+    bounds: Bounds,
+    center: { latitude: number; longitude: number },
+    immediate?: boolean
+  ) => void;
   onFeatureClick: (feature: Feature<Point, ObjectGeoJsonProperties>) => void;
 }
 
 export function MapView({ data, onBoundsChange, onFeatureClick }: MapViewProps) {
-  const mapRef = useRef<MapRef>(null);
+  const mapRef = useRef<MapRef | null>(null);
   const [mapError, setMapError] = useState(false);
   const hasFetchedRef = useRef(false);
 
-  const extractBoundsAndFetch = useCallback(() => {
+  const extractBoundsAndFetch = useCallback((immediate = false) => {
     const map = mapRef.current;
     if (!map) return;
     const bounds = map.getBounds();
@@ -36,7 +41,8 @@ export function MapView({ data, onBoundsChange, onFeatureClick }: MapViewProps) 
         sw: { latitude: bounds.getSouth(), longitude: bounds.getWest() },
         ne: { latitude: bounds.getNorth(), longitude: bounds.getEast() },
       },
-      { latitude: center.lat, longitude: center.lng }
+      { latitude: center.lat, longitude: center.lng },
+      immediate
     );
   }, [onBoundsChange]);
 
@@ -47,11 +53,21 @@ export function MapView({ data, onBoundsChange, onFeatureClick }: MapViewProps) 
     [extractBoundsAndFetch]
   );
 
+  // The initial view is known once the map exists, so search then rather than
+  // after the basemap style, tiles and glyphs have loaded.
+  const setMapRef = useCallback(
+    (map: MapRef | null) => {
+      mapRef.current = map;
+      if (map && !hasFetchedRef.current) extractBoundsAndFetch(true);
+    },
+    [extractBoundsAndFetch]
+  );
+
   const handleLoad = useCallback(() => {
     if (mapRef.current && process.env.NODE_ENV !== "production") {
       (window as unknown as Record<string, unknown>).__testMap = mapRef.current.getMap();
     }
-    extractBoundsAndFetch();
+    if (!hasFetchedRef.current) extractBoundsAndFetch(true);
   }, [extractBoundsAndFetch]);
 
   const handleClick = useCallback(
@@ -79,7 +95,7 @@ export function MapView({ data, onBoundsChange, onFeatureClick }: MapViewProps) 
 
   return (
     <Map
-      ref={mapRef}
+      ref={setMapRef}
       initialViewState={{
         latitude: DEFAULT_CENTER.latitude,
         longitude: DEFAULT_CENTER.longitude,
