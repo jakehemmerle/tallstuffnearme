@@ -6,14 +6,13 @@
 import { stat } from 'fs/promises';
 import path from 'path';
 import { promisify } from 'util';
-import { brotliCompress, constants, gzip, zstdCompress } from 'zlib';
+import { brotliCompress, brotliCompressSync, constants, gzip, gzipSync, zstdCompressSync } from 'zlib';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 
 type Encoding = 'br' | 'zstd' | 'gzip';
 
 const brotli = promisify(brotliCompress);
 const gzipAsync = promisify(gzip);
-const zstd = promisify(zstdCompress);
 
 // Below this size the encoding overhead outweighs the savings.
 const MIN_BYTES = 1024;
@@ -115,16 +114,18 @@ export function compressedStatic(root: string): RequestHandler {
 // --- Dynamic JSON ---
 const DYNAMIC_ENCODINGS: readonly Encoding[] = ['zstd', 'br', 'gzip'];
 
-function compressDynamic(data: Buffer, encoding: Encoding): Promise<Buffer> {
+// Synchronous: at these levels a 500-object response compresses in well under
+// a millisecond, less than a thread-pool round trip costs.
+function compressDynamic(data: Buffer, encoding: Encoding): Buffer {
   switch (encoding) {
-    case 'zstd': return zstd(data, { params: { [constants.ZSTD_c_compressionLevel]: 3 } });
-    case 'br': return brotli(data, {
+    case 'zstd': return zstdCompressSync(data, { params: { [constants.ZSTD_c_compressionLevel]: 3 } });
+    case 'br': return brotliCompressSync(data, {
       params: {
         [constants.BROTLI_PARAM_QUALITY]: 4,
         [constants.BROTLI_PARAM_SIZE_HINT]: data.length,
       },
     });
-    case 'gzip': return gzipAsync(data, { level: 6 });
+    case 'gzip': return gzipSync(data, { level: 6 });
   }
 }
 
@@ -140,14 +141,8 @@ export function compressJson(): RequestHandler {
       res.vary('Accept-Encoding');
       const encoding = negotiate(req.headers['accept-encoding'], DYNAMIC_ENCODINGS);
       if (!encoding || Buffer.byteLength(body) < MIN_BYTES) return send(body);
-      compressDynamic(Buffer.from(body), encoding).then(
-        compressed => {
-          res.setHeader('Content-Encoding', encoding);
-          send(compressed);
-        },
-        () => send(body),
-      );
-      return res;
+      res.setHeader('Content-Encoding', encoding);
+      return send(compressDynamic(Buffer.from(body), encoding));
     };
     next();
   };
