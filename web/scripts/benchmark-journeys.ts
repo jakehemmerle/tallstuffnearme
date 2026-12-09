@@ -208,13 +208,13 @@ async function runJourney(browser: Browser, journey: Journey) {
     geolocation: DENVER,
     permissions: ["geolocation"],
   });
-  await context.route("**/analytics", (route) => route.fulfill({ status: 202, body: "{}" }));
   const page = await context.newPage();
-  if (NETWORK) {
-    const cdp = await context.newCDPSession(page);
-    await cdp.send("Network.enable");
-    await cdp.send("Network.emulateNetworkConditions", { offline: false, ...NETWORK });
-  }
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Network.enable");
+  // Blocked at the network layer: Playwright routing would disable the HTTP
+  // cache, making repeat visits refetch every asset.
+  await cdp.send("Network.setBlockedURLs", { urls: ["*/analytics"] });
+  if (NETWORK) await cdp.send("Network.emulateNetworkConditions", { offline: false, ...NETWORK });
   const meter = new Meter(page);
   try {
     return await journey.run(page, meter);
