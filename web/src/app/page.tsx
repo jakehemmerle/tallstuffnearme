@@ -18,7 +18,7 @@ import type { Feature, Point } from "geojson";
 export default function Home() {
   const { minHeight, setMinHeight, excludeObjectTypes, toggleObjectType } =
     useFilters();
-  const { data, loading, error, fetch: fetchData } = useObjects({
+  const { data, loading, error, fetch: fetchData, prefetch } = useObjects({
     minHeight,
     excludeObjectTypes,
   });
@@ -91,6 +91,7 @@ export default function Home() {
       <MapView
         data={data}
         onBoundsChange={handleBoundsChange}
+        onBoundsPrefetch={prefetch}
         onFeatureClick={handleFeatureClick}
       />
       {error && (
