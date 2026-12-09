@@ -100,6 +100,11 @@ Denver. Each step is timed until its last `/objects` result is rendered and the
 basemap is idle, and reports on-wire bytes for the document, app assets,
 `/objects`, the Carto basemap and other origins. Set
 `PLAYWRIGHT_BROWSER_CHANNEL=chrome` to use an installed Chrome.
+`--journey=NAME` runs only journeys whose `name (device)` label contains NAME,
+e.g. `--journey="first-visit (mobile)"`. `--network=4g` emulates a phone on 4G
+(150 ms per request, 9 Mbit/s down, 1.5 Mbit/s up); without it a local target
+hides transfer time. Chromium's emulation adds latency per request and does not
+model connection setup, so it cannot show the effect of preconnect hints.
 
 Both send a `tsnm-benchmark-bot` User-Agent so production analytics count them
 as likely bots; the journey benchmark also blocks `POST /analytics`.
