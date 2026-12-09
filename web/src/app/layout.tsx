@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { preload } from "react-dom";
+import { CARTO_POSITRON } from "@/lib/constants";
 import "./globals.css";
 
 const inter = localFont({
@@ -19,6 +21,10 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
+  // MapLibre requests the basemap style only once the map exists, after every
+  // script has run; fetching it from the document overlaps that wait.
+  // MapLibre fetches without credentials, which crossOrigin "anonymous" matches.
+  preload(CARTO_POSITRON, { as: "fetch", crossOrigin: "anonymous" });
   return (
     <html lang="en">
       <body className={inter.className}>{children}</body>
