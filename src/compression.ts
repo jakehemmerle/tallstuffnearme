@@ -75,6 +75,8 @@ export async function sendCompressedFile(req: Request, res: Response, file: stri
   if (req.method !== 'GET' && req.method !== 'HEAD') return false;
   const ext = path.extname(file).toLowerCase();
   if (!Object.hasOwn(COMPRESSIBLE, ext)) return false;
+  // The identity fallback also depends on Accept-Encoding.
+  res.vary('Accept-Encoding');
   const encoding = negotiate(req.headers['accept-encoding'], STATIC_ENCODINGS);
   if (!encoding) return false;
   const info = await stat(file).catch(() => undefined);
@@ -84,7 +86,6 @@ export async function sendCompressedFile(req: Request, res: Response, file: stri
   const body = await compressStatic(file, version, encoding);
   if (body.length >= info.size) return false;
 
-  res.vary('Accept-Encoding');
   res.type(ext);
   res.setHeader('Cache-Control', cacheControl(file));
   res.setHeader('Last-Modified', info.mtime.toUTCString());
