@@ -30,8 +30,8 @@ let
     outputHashMode = "recursive";
     outputHashAlgo = "sha256";
     outputHash = {
-      x86_64-linux = lib.fakeHash;
-      aarch64-darwin = lib.fakeHash;
+      x86_64-linux = "sha256-4OqwejDz157WXmSIJz2NUGpH1UeaAoJvUnGULk0QF/I=";
+      aarch64-darwin = "sha256-REAJjFh9hD4DPs8UfECkqo6BxYCfSMwL3y2eXsVtiBc=";
     }.${stdenvNoCC.hostPlatform.system};
     buildPhase = ''
       export BUN_INSTALL_CACHE_DIR="$TMPDIR/bun-cache"
