@@ -2,7 +2,6 @@ FROM oven/bun:1-slim AS backend-builder
 WORKDIR /app
 COPY package.json bun.lock ./
 COPY web/package.json ./web/
-COPY infra/package.json ./infra/
 RUN bun install --frozen-lockfile
 COPY prisma ./prisma
 COPY prisma.config.ts ./

@@ -8,5 +8,5 @@
     "skipLibCheck": true,
   },
   "include": ["src", "scripts", "bin"],
-  "exclude": ["node_modules", "web", "infra", "dist", "src/generated"]
+  "exclude": ["node_modules", "web", "dist", "src/generated"]
 }

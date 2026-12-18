@@ -54,7 +54,7 @@ PLAYWRIGHT_REAL_API=1 PLAYWRIGHT_BASE_URL=http://127.0.0.1:3001 \
 
 `/ping` checks the process. `/readyz` returns success only when it can query an
 existing FAA record. `HOST=127.0.0.1` restricts the API listener to loopback;
-NixOS staging and production use this behind their Cloudflare Tunnels.
+NixOS staging and production use this behind the Incus router.
 
 ## Existing database migration
 
@@ -69,10 +69,6 @@ development or test database and destroys that database's contents.
 ## Agents and infrastructure
 
 The project skill has one source at `.agents/skills/tallshitnearme/SKILL.md`.
-Agent-specific discovery entries link there. Infrastructure, persistent disk
-UUIDs, immutable application pins, secret recovery and backup commands are
-documented in `~/nix-config/docs/tallshitnearme.md`.
-
-Issues live in the workspace Beads instance (`~/ws/.beads`, label
-`project:tallstuffnearme`); this repository has no Beads database of its own.
-Migrated `tsnm-*` issues keep their old id as the external ref.
+Agent-specific discovery entries link there. The workspace runbook at
+`~/ws/docs/incus-web.md` covers both NixOS containers, volumes and analytics.
+Only development uses a VM. See `~/ws/docs/tallshitnearme.md`.

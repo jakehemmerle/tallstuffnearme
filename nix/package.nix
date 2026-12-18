@@ -30,17 +30,16 @@ let
     outputHashMode = "recursive";
     outputHashAlgo = "sha256";
     outputHash = {
-      x86_64-linux = "sha256-hJPGuTl2c9+HpK/B1wesFbw6BCIrmwNdIyWqBjXBEIs=";
-      aarch64-darwin = "sha256-kHV0RNwxKWdaRUfwASYQfsZTCEfW1gsFeWhBHquqV2A=";
+      x86_64-linux = lib.fakeHash;
+      aarch64-darwin = lib.fakeHash;
     }.${stdenvNoCC.hostPlatform.system};
     buildPhase = ''
       export BUN_INSTALL_CACHE_DIR="$TMPDIR/bun-cache"
-      mkdir -p web infra
+      mkdir -p web
       cp ${../package.json} package.json
       cp ${../bun.lock} bun.lock
       cp ${../web/package.json} web/package.json
-      cp ${../infra/package.json} infra/package.json
-      bun install --frozen-lockfile --ignore-scripts --filter '!tallshitnearme-infra'
+      bun install --frozen-lockfile --ignore-scripts
       # Bun races creating dependency-local lifecycle bins; these scripts are disabled.
       # Keep the project and workspace bins used by the CLI and development commands.
       rm -rf node_modules/.bun/*/node_modules/.bin

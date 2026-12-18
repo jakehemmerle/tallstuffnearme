@@ -5,8 +5,7 @@
   "author": "Jake Hemmerle <jakehemmerle@protonmail.com>",
   "license": "MIT",
   "workspaces": [
-    "web",
-    "infra"
+    "web"
   ],
   "scripts": {
     "dev": "bun run ./src/index.ts",
@@ -27,7 +26,6 @@
     "typescript": "^5.4"
   },
   "dependencies": {
-    "@prisma/adapter-neon": "^7.5.0",
     "@prisma/adapter-pg": "^7.5.0",
     "@prisma/client": "^7.5.0",
     "cors": "^2.8.5",
